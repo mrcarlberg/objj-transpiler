@@ -135,14 +135,16 @@ const expressionTypePrecedence = {
   NewExpression: 1,
   ChainExpression: 2,
   FunctionExpression: 3,
-  ArrowFunctionExpression: 3,
   ImportExpression: 3,
   UnaryExpression: 4,
   UpdateExpression: 4,
   BinaryExpression: 5,
   LogicalExpression: 6,
   ConditionalExpression: 7,
-  AssignmentExpression: 8
+  AssignmentExpression: 8,
+  // An arrow function and a yield are AssignmentExpressions in the grammar
+  ArrowFunctionExpression: 8,
+  YieldExpression: 8
 }
 
 function ignore (_node, _st, _c) { }
@@ -981,7 +983,9 @@ export const pass2 = walk.make({
   ConditionalExpression: function (node, st, c) {
     const compiler = st.compiler
     const buffer = compiler.jsBuffer;
-    (nodePrecedence(node, node.test) ? surroundExpression(c) : c)(node.test, st, 'Expression')
+    // The test is a ShortCircuitExpression in the grammar: a conditional there needs its parentheses,
+    // or '(a ? b : c) ? d : e' becomes 'a ? b : c ? d : e', which is 'a ? b : (c ? d : e)'.
+    (node.test.type === 'ConditionalExpression' || nodePrecedence(node, node.test) ? surroundExpression(c) : c)(node.test, st, 'Expression')
     buffer.concat(' ? ')
     c(node.consequent, st, 'Expression')
     buffer.concat(' : ')
