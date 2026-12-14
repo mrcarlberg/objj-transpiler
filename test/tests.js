@@ -29936,3 +29936,41 @@ test(`typeof async function f(){}
 
 testFail(`typeof async function f(){}
 /foo/`, "Unexpected token (2:5)", { ecmaVersion: 8, locations: true })
+
+// What stands before the '?' of a conditional keeps its parentheses when it has to:
+// '(a ? b : c) ? d : e' is not 'a ? b : c ? d : e', which is 'a ? b : (c ? d : e)'.
+
+testAssert("x = (a ? b : c) ? d : e", function(ast) {
+  var conditional = ast.body[0].expression.right;
+  if (conditional.test.type !== "ConditionalExpression") return "the test is no longer a conditional but " + conditional.test.type;
+  if (conditional.alternate.type !== "Identifier") return "the alternate is no longer 'e' but " + conditional.alternate.type;
+});
+
+testAssert("x = ((a ? b : c) ? d : e) ? f : g", function(ast) {
+  var conditional = ast.body[0].expression.right;
+  if (conditional.test.type !== "ConditionalExpression" || conditional.test.test.type !== "ConditionalExpression") return "the nested tests are no longer conditionals";
+});
+
+// The other branches need none, and get none.
+testAssert("x = a ? (b ? 1 : 2) : (c ? 3 : 4)", function(ast) {
+  var conditional = ast.body[0].expression.right;
+  if (conditional.test.type !== "Identifier" || conditional.consequent.type !== "ConditionalExpression" || conditional.alternate.type !== "ConditionalExpression") return "the branches are no longer conditionals";
+});
+
+// An arrow function and a yield are as loose as an assignment.
+testAssert("x = (() => 1) ? d : e", function(ast) {
+  var conditional = ast.body[0].expression.right;
+  if (conditional.type !== "ConditionalExpression" || conditional.test.type !== "ArrowFunctionExpression") return "the test is no longer an arrow function";
+}, {ecmaVersion: 6});
+
+testAssert("x = a + (() => 1)", function(ast) {
+  var sum = ast.body[0].expression.right;
+  if (sum.type !== "BinaryExpression" || sum.right.type !== "ArrowFunctionExpression") return "the right operand is no longer an arrow function";
+}, {ecmaVersion: 6});
+
+testAssert("function* g() { x = (yield 1) ? d : e; y = (yield 1) + 1; z = yield a + 1 }", function(ast) {
+  var body = ast.body[0].body.body;
+  if (body[0].expression.right.type !== "ConditionalExpression" || body[0].expression.right.test.type !== "YieldExpression") return "the test is no longer a yield";
+  if (body[1].expression.right.type !== "BinaryExpression" || body[1].expression.right.left.type !== "YieldExpression") return "the left operand is no longer a yield";
+  if (body[2].expression.right.type !== "YieldExpression" || body[2].expression.right.argument.type !== "BinaryExpression") return "the yield no longer has the sum for its argument";
+}, {ecmaVersion: 6});
